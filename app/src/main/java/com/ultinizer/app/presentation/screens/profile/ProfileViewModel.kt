@@ -14,6 +14,7 @@ import com.ultinizer.app.domain.repository.AuthRepository
 import com.ultinizer.app.domain.usecase.auth.DeleteAccountUseCase
 import com.ultinizer.app.domain.usecase.auth.GetMeUseCase
 import com.ultinizer.app.domain.usecase.auth.LogoutUseCase
+import com.ultinizer.app.presentation.components.AvatarCache
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -141,6 +142,7 @@ class ProfileViewModel @Inject constructor(
                         _state.value = _state.value.copy(isUploadingAvatar = false)
                         _events.emit(ProfileEvent.ShowSnackbar("Profile photo updated"))
                         loadProfile()
+                        AvatarCache.bump()
                     }
                     .onFailure { error ->
                         _state.value = _state.value.copy(isUploadingAvatar = false)

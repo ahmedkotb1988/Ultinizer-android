@@ -26,6 +26,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ultinizer.app.presentation.theme.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+// --- Avatar Cache ---
+
+object AvatarCache {
+    private val _version = MutableStateFlow(0)
+    val version = _version.asStateFlow()
+
+    fun bump() {
+        _version.value++
+    }
+}
 
 // --- Avatar ---
 
@@ -44,6 +57,7 @@ fun AvatarImage(
     size: AvatarSize = AvatarSize.MD,
 ) {
     val initials = name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercase() }.joinToString("")
+    val avatarVersion by AvatarCache.version.collectAsState()
 
     Box(
         modifier = modifier
@@ -52,8 +66,9 @@ fun AvatarImage(
         contentAlignment = Alignment.Center,
     ) {
         if (uri != null) {
+            val imageUrl = if (avatarVersion > 0) "$uri?v=$avatarVersion" else uri
             AsyncImage(
-                model = uri,
+                model = imageUrl,
                 contentDescription = name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
