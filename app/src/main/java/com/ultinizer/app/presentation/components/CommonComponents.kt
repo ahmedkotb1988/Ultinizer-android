@@ -143,6 +143,7 @@ fun UltinizerFAB(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Filled.Add,
+    contentDescription: String = "Create new task",
 ) {
     FloatingActionButton(
         onClick = onClick,
@@ -155,7 +156,7 @@ fun UltinizerFAB(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = "Add",
+            contentDescription = contentDescription,
             modifier = Modifier.size(28.dp),
         )
     }

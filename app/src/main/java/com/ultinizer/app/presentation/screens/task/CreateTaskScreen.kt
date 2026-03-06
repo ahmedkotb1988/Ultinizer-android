@@ -237,7 +237,7 @@ fun CreateTaskScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.CalendarToday, null, modifier = Modifier.size(18.dp), tint = Gray400)
+                Icon(Icons.Outlined.CalendarToday, contentDescription = "Select due date", modifier = Modifier.size(18.dp), tint = Gray400)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     state.dueDate?.let {
@@ -276,7 +276,7 @@ fun CreateTaskScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(bottom = 8.dp),
                 ) {
-                    Icon(Icons.Outlined.DragIndicator, null, tint = Gray400, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.DragIndicator, contentDescription = "Reorder subtask", tint = Gray400, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = title,

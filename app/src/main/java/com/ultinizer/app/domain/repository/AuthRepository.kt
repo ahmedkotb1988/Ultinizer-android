@@ -21,6 +21,7 @@ interface AuthRepository {
     suspend fun changePassword(currentPassword: String, newPassword: String): Result<String>
     suspend fun createHousehold(name: String): Result<Household>
     suspend fun joinHousehold(inviteCode: String): Result<Household>
+    suspend fun deleteAccount(password: String): Result<Unit>
     fun isLoggedIn(): Boolean
     fun clearSession()
 }

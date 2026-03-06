@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -42,12 +44,17 @@ fun TaskDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showDeleteDialog by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var reportCommentId by remember { mutableStateOf("") }
+    var selectedReportReason by remember { mutableStateOf<String?>(null) }
+    var reportDescription by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.events.collectLatest { event ->
             when (event) {
                 TaskDetailEvent.NavigateBack -> onNavigateBack()
-                is TaskDetailEvent.ShowToast -> {}
+                is TaskDetailEvent.ShowToast -> snackbarHostState.showSnackbar(event.message)
             }
         }
     }
@@ -76,7 +83,94 @@ fun TaskDetailScreen(
         )
     }
 
+    // Report dialog
+    if (showReportDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showReportDialog = false
+                selectedReportReason = null
+                reportDescription = ""
+            },
+            title = { Text("Report Comment") },
+            text = {
+                Column {
+                    Text(
+                        "Why are you reporting this comment?",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    val reasons = listOf(
+                        "spam" to "Spam",
+                        "harassment" to "Harassment",
+                        "inappropriate" to "Inappropriate Content",
+                        "other" to "Other",
+                    )
+                    reasons.forEach { (value, label) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedReportReason = value }
+                                .padding(vertical = 6.dp),
+                        ) {
+                            RadioButton(
+                                selected = selectedReportReason == value,
+                                onClick = { selectedReportReason = value },
+                                colors = RadioButtonDefaults.colors(selectedColor = Magenta500),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+
+                    if (selectedReportReason == "other") {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = reportDescription,
+                            onValueChange = { reportDescription = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Describe the issue...") },
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedReportReason?.let { reason ->
+                            viewModel.reportComment(
+                                commentId = reportCommentId,
+                                reason = reason,
+                                description = if (reason == "other") reportDescription.takeIf { it.isNotBlank() } else null,
+                            )
+                        }
+                        showReportDialog = false
+                        selectedReportReason = null
+                        reportDescription = ""
+                    },
+                    enabled = selectedReportReason != null,
+                ) {
+                    Text("Submit Report")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showReportDialog = false
+                    selectedReportReason = null
+                    reportDescription = ""
+                }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Row(
                 modifier = Modifier
@@ -87,17 +181,17 @@ fun TaskDetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 TextButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Magenta500)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate back", tint = Magenta500)
                     Spacer(Modifier.width(4.dp))
                     Text("Back", color = Magenta500)
                 }
                 Row {
                     state.task?.let { task ->
                         IconButton(onClick = { onNavigateToEdit(task.id) }) {
-                            Icon(Icons.Filled.Edit, "Edit", tint = Gray400)
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit task", tint = Gray400)
                         }
                         IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(Icons.Filled.Delete, "Delete", tint = Red500)
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = Red500)
                         }
                     }
                 }
@@ -127,7 +221,7 @@ fun TaskDetailScreen(
                                     onClick = { viewModel.setReplyTo(null) },
                                     modifier = Modifier.size(24.dp),
                                 ) {
-                                    Icon(Icons.Filled.Close, "Cancel reply", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Close, contentDescription = "Cancel reply", modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -166,7 +260,7 @@ fun TaskDetailScreen(
                                     } else {
                                         Icon(
                                             Icons.Filled.Send,
-                                            "Send",
+                                            contentDescription = "Send comment",
                                             tint = androidx.compose.ui.graphics.Color.White,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -200,6 +294,7 @@ fun TaskDetailScreen(
                 text = task.title,
                 style = MaterialTheme.typography.displayMedium,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() },
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -224,6 +319,7 @@ fun TaskDetailScreen(
                     "Status",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,7 +348,8 @@ fun TaskDetailScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(
-                                icon, null,
+                                icon,
+                                contentDescription = if (selected) "Status: $label (selected)" else "Set status to $label",
                                 modifier = Modifier.size(18.dp),
                                 tint = if (selected) Magenta500 else Gray400,
                             )
@@ -271,7 +368,12 @@ fun TaskDetailScreen(
             if (!task.description.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 UltinizerCard {
-                    Text("Description", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Description",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(task.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -283,7 +385,8 @@ fun TaskDetailScreen(
                 UltinizerCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Outlined.CalendarToday, null,
+                            Icons.Outlined.CalendarToday,
+                            contentDescription = if (task.isOverdue) "Overdue" else "Due date",
                             modifier = Modifier.size(20.dp),
                             tint = if (task.isOverdue) Red500 else Magenta500,
                         )
@@ -304,7 +407,12 @@ fun TaskDetailScreen(
             if (task.assignees.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 UltinizerCard {
-                    Text("Assigned To", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Assigned To",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
                     Spacer(Modifier.height(8.dp))
                     task.assignees.forEach { assignee ->
                         Row(
@@ -335,6 +443,7 @@ fun TaskDetailScreen(
                         "Subtasks (${task.completedSubtasks}/${task.totalSubtasks})",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Spacer(Modifier.height(8.dp))
                     task.subtasks.sortedBy { it.sortOrder }.forEach { subtask ->
@@ -351,7 +460,7 @@ fun TaskDetailScreen(
                         ) {
                             Icon(
                                 if (subtask.isCompleted) Icons.Filled.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
-                                null,
+                                contentDescription = if (subtask.isCompleted) "Completed: ${subtask.title}" else "Incomplete: ${subtask.title}",
                                 modifier = Modifier.size(20.dp),
                                 tint = if (subtask.isCompleted) Green500 else Gray400,
                             )
@@ -373,23 +482,35 @@ fun TaskDetailScreen(
                 "Comments (${state.comments.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(8.dp))
 
             val rootComments = state.comments.filter { it.parentId == null }
             val childComments = state.comments.filter { it.parentId != null }
+            val currentUserId = state.currentUserId
 
             rootComments.forEach { comment ->
                 CommentItemView(
                     comment = comment,
+                    isOwnComment = comment.authorId == currentUserId,
                     onReply = { viewModel.setReplyTo(comment) },
                     onDelete = { viewModel.deleteComment(comment.id) },
+                    onReport = {
+                        reportCommentId = comment.id
+                        showReportDialog = true
+                    },
                 )
                 childComments.filter { it.parentId == comment.id }.forEach { reply ->
                     CommentItemView(
                         comment = reply,
+                        isOwnComment = reply.authorId == currentUserId,
                         onReply = { viewModel.setReplyTo(reply) },
                         onDelete = { viewModel.deleteComment(reply.id) },
+                        onReport = {
+                            reportCommentId = reply.id
+                            showReportDialog = true
+                        },
                         indent = 24.dp,
                     )
                 }
@@ -403,8 +524,10 @@ fun TaskDetailScreen(
 @Composable
 private fun CommentItemView(
     comment: com.ultinizer.app.domain.model.Comment,
+    isOwnComment: Boolean,
     onReply: () -> Unit,
     onDelete: () -> Unit,
+    onReport: () -> Unit,
     indent: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     Column(
@@ -441,8 +564,21 @@ private fun CommentItemView(
             TextButton(onClick = onReply, contentPadding = PaddingValues(0.dp)) {
                 Text("Reply", style = MaterialTheme.typography.bodySmall, color = Gray400)
             }
-            TextButton(onClick = onDelete, contentPadding = PaddingValues(0.dp)) {
-                Text("Delete", style = MaterialTheme.typography.bodySmall, color = Gray400)
+            if (isOwnComment) {
+                TextButton(onClick = onDelete, contentPadding = PaddingValues(0.dp)) {
+                    Text("Delete", style = MaterialTheme.typography.bodySmall, color = Gray400)
+                }
+            } else {
+                TextButton(onClick = onReport, contentPadding = PaddingValues(0.dp)) {
+                    Icon(
+                        Icons.Outlined.Flag,
+                        contentDescription = "Report comment",
+                        modifier = Modifier.size(14.dp),
+                        tint = Gray400,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Report", style = MaterialTheme.typography.bodySmall, color = Gray400)
+                }
             }
         }
     }

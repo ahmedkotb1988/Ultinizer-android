@@ -102,7 +102,7 @@ fun TaskCard(
                     val dueDateColor = if (task.isOverdue) Red500 else Gray400
                     Icon(
                         imageVector = Icons.Outlined.CalendarToday,
-                        contentDescription = null,
+                        contentDescription = "Due date",
                         modifier = Modifier.size(14.dp),
                         tint = dueDateColor,
                     )
@@ -120,7 +120,7 @@ fun TaskCard(
                 if (task.subtasks.isNotEmpty()) {
                     Icon(
                         imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = null,
+                        contentDescription = "Subtasks completed",
                         modifier = Modifier.size(14.dp),
                         tint = Gray400,
                     )

@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.ultinizer.app.domain.model.Comment
 import com.ultinizer.app.domain.model.HouseholdTask
 import com.ultinizer.app.domain.model.TaskStatus
+import com.ultinizer.app.data.storage.PreferencesStorage
 import com.ultinizer.app.domain.usecase.comment.CreateCommentUseCase
 import com.ultinizer.app.domain.usecase.comment.DeleteCommentUseCase
 import com.ultinizer.app.domain.usecase.comment.GetCommentsUseCase
+import com.ultinizer.app.domain.usecase.comment.ReportCommentUseCase
 import com.ultinizer.app.domain.usecase.task.DeleteTaskUseCase
 import com.ultinizer.app.domain.usecase.task.GetTaskUseCase
 import com.ultinizer.app.domain.usecase.task.ToggleSubtaskUseCase
@@ -29,6 +31,7 @@ data class TaskDetailUiState(
     val replyTo: Comment? = null,
     val isSubmittingComment: Boolean = false,
     val togglingSubtasks: Set<String> = emptySet(),
+    val currentUserId: String? = null,
 )
 
 sealed interface TaskDetailEvent {
@@ -46,6 +49,8 @@ class TaskDetailViewModel @Inject constructor(
     private val getCommentsUseCase: GetCommentsUseCase,
     private val createCommentUseCase: CreateCommentUseCase,
     private val deleteCommentUseCase: DeleteCommentUseCase,
+    private val reportCommentUseCase: ReportCommentUseCase,
+    private val preferencesStorage: PreferencesStorage,
 ) : ViewModel() {
 
     private val taskId: String = savedStateHandle["id"] ?: ""
@@ -59,6 +64,14 @@ class TaskDetailViewModel @Inject constructor(
     init {
         loadTask()
         loadComments()
+        loadCurrentUser()
+    }
+
+    private fun loadCurrentUser() {
+        viewModelScope.launch {
+            val user = preferencesStorage.getCachedUser()
+            _state.value = _state.value.copy(currentUserId = user?.id)
+        }
     }
 
     fun loadTask() {
@@ -145,6 +158,26 @@ class TaskDetailViewModel @Inject constructor(
             deleteCommentUseCase(taskId, commentId).onSuccess {
                 loadComments()
             }
+        }
+    }
+
+    fun reportComment(commentId: String, reason: String, description: String?) {
+        viewModelScope.launch {
+            reportCommentUseCase(commentId, reason, description)
+                .onSuccess {
+                    _events.emit(
+                        TaskDetailEvent.ShowToast(
+                            "Report submitted. We'll review this within 24 hours."
+                        )
+                    )
+                }
+                .onFailure { error ->
+                    _events.emit(
+                        TaskDetailEvent.ShowToast(
+                            error.message ?: "Failed to submit report"
+                        )
+                    )
+                }
         }
     }
 }

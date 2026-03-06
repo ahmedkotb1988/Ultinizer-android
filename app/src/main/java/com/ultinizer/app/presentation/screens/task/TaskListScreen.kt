@@ -52,7 +52,7 @@ fun TaskListScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 placeholder = { Text("Search tasks...") },
                 leadingIcon = {
-                    Icon(Icons.Outlined.Search, contentDescription = null, tint = Gray400)
+                    Icon(Icons.Outlined.Search, contentDescription = "Search", tint = Gray400)
                 },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,

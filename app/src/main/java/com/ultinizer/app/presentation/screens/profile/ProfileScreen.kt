@@ -1,5 +1,7 @@
 package com.ultinizer.app.presentation.screens.profile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,11 +39,17 @@ fun ProfileScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val biometricEnabled by viewModel.biometricEnabled.collectAsStateWithLifecycle()
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
+    var deletePassword by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         viewModel.events.collectLatest { event ->
             when (event) {
                 ProfileEvent.NavigateToLogin -> onNavigateToLogin()
+                is ProfileEvent.ShowSnackbar -> snackbarHostState.showSnackbar(event.message)
             }
         }
     }
@@ -67,220 +78,403 @@ fun ProfileScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
-        Text(
-            "Profile",
-            style = MaterialTheme.typography.displayMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = { Text("Delete Account?") },
+            text = {
+                Text(
+                    "This will permanently delete your account and all associated data. " +
+                        "This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        showPasswordDialog = true
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Red500),
+                ) {
+                    Text("Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            },
         )
+    }
 
-        Spacer(Modifier.height(24.dp))
-
-        // User info card
-        UltinizerCard {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box {
-                    AvatarImage(
-                        uri = state.user?.avatarUrl,
-                        name = state.user?.displayName ?: "",
-                        size = AvatarSize.XL,
+    if (showPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showPasswordDialog = false
+                deletePassword = ""
+            },
+            title = { Text("Confirm Password") },
+            text = {
+                Column {
+                    Text("Enter your password to confirm account deletion.")
+                    Spacer(Modifier.height(12.dp))
+                    UltinizerPasswordField(
+                        value = deletePassword,
+                        onValueChange = { deletePassword = it },
+                        label = "Password",
+                        placeholder = "Enter your password",
                     )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Magenta500),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.CameraAlt, null,
-                            modifier = Modifier.size(14.dp),
-                            tint = androidx.compose.ui.graphics.Color.White,
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPasswordDialog = false
+                        viewModel.deleteAccount(deletePassword)
+                        deletePassword = ""
+                    },
+                    enabled = deletePassword.isNotBlank() && !state.isDeletingAccount,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Red500),
+                ) {
+                    if (state.isDeletingAccount) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
                         )
+                    } else {
+                        Text("Delete Account")
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    state.user?.displayName ?: "",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                state.user?.roleLabel?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Magenta500)
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPasswordDialog = false
+                    deletePassword = ""
+                }) {
+                    Text("Cancel")
                 }
-                Text(
-                    state.user?.email ?: "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+            },
+        )
+    }
 
-        Spacer(Modifier.height(16.dp))
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            Text(
+                "Profile",
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() },
+            )
 
-        // Edit profile
-        UltinizerCard(onClick = onNavigateToEditProfile) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Person, null, tint = Magenta500)
-                Spacer(Modifier.width(12.dp))
-                Text("Edit Profile", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.ChevronRight, null, tint = Gray400)
-            }
-        }
+            Spacer(Modifier.height(24.dp))
 
-        Spacer(Modifier.height(12.dp))
-
-        // Household
-        state.household?.let { household ->
+            // User info card
             UltinizerCard {
-                Text("Household", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Text(household.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(Icons.Outlined.Key, null, tint = Magenta500, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Box {
+                        AvatarImage(
+                            uri = state.user?.avatarUrl,
+                            name = state.user?.displayName ?: "",
+                            size = AvatarSize.XL,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Magenta500),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.CameraAlt,
+                                contentDescription = "Change profile photo",
+                                modifier = Modifier.size(14.dp),
+                                tint = androidx.compose.ui.graphics.Color.White,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        "Invite code: ${household.inviteCode}",
-                        style = MaterialTheme.typography.labelMedium,
+                        state.user?.displayName ?: "",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    state.user?.roleLabel?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = Magenta500)
+                    }
+                    Text(
+                        state.user?.email ?: "",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                household.members.forEach { member ->
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Edit profile
+            UltinizerCard(onClick = onNavigateToEditProfile) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Person, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Edit Profile", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Navigate to edit profile", tint = Gray400)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Household
+            state.household?.let { household ->
+                UltinizerCard {
+                    Text(
+                        "Household",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(household.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground)
+                    Spacer(Modifier.height(8.dp))
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 4.dp),
                     ) {
-                        AvatarImage(uri = member.avatarUrl, name = member.displayName, size = AvatarSize.SM)
+                        Icon(Icons.Outlined.Key, contentDescription = null, tint = Magenta500, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(member.displayName, style = MaterialTheme.typography.bodyMedium)
-                        member.roleLabel.takeIf { it.isNotBlank() }?.let {
-                            Spacer(Modifier.width(4.dp))
-                            Text("($it)", style = MaterialTheme.typography.bodySmall, color = Gray400)
+                        Text(
+                            "Invite code: ${household.inviteCode}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    household.members.forEach { member ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        ) {
+                            AvatarImage(uri = member.avatarUrl, name = member.displayName, size = AvatarSize.SM)
+                            Spacer(Modifier.width(8.dp))
+                            Text(member.displayName, style = MaterialTheme.typography.bodyMedium)
+                            member.roleLabel.takeIf { it.isNotBlank() }?.let {
+                                Spacer(Modifier.width(4.dp))
+                                Text("($it)", style = MaterialTheme.typography.bodySmall, color = Gray400)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            // Appearance
+            UltinizerCard {
+                Text(
+                    "Appearance",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    data class ThemeOption(val key: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+                    val options = listOf(
+                        ThemeOption("system", "System", Icons.Outlined.PhoneAndroid),
+                        ThemeOption("light", "Light", Icons.Outlined.LightMode),
+                        ThemeOption("dark", "Dark", Icons.Outlined.DarkMode),
+                    )
+                    options.forEach { option ->
+                        val isSelected = themeMode == option.key
+                        OutlinedButton(
+                            onClick = { viewModel.setThemeMode(option.key) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isSelected) Magenta500.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
+                                contentColor = if (isSelected) Magenta500 else Gray500,
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isSelected) Magenta500 else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(option.icon, contentDescription = "${option.label} theme", modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text(option.label, style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-        }
 
-        // Appearance
-        UltinizerCard {
-            Text("Appearance", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                data class ThemeOption(val key: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-                val options = listOf(
-                    ThemeOption("system", "System", Icons.Outlined.PhoneAndroid),
-                    ThemeOption("light", "Light", Icons.Outlined.LightMode),
-                    ThemeOption("dark", "Dark", Icons.Outlined.DarkMode),
+
+            // Security
+            UltinizerCard {
+                Text(
+                    "Security",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
                 )
-                options.forEach { option ->
-                    val isSelected = themeMode == option.key
-                    OutlinedButton(
-                        onClick = { viewModel.setThemeMode(option.key) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (isSelected) Magenta500.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-                            contentColor = if (isSelected) Magenta500 else Gray500,
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isSelected) Magenta500 else MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(option.icon, null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.height(4.dp))
-                            Text(option.label, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+                Spacer(Modifier.height(12.dp))
+
+                // Biometric unlock
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Biometric Unlock", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = biometricEnabled,
+                        onCheckedChange = { viewModel.setBiometricEnabled(it) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Magenta500),
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(8.dp))
+
+                // Change password
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onNavigateToChangePassword),
+                ) {
+                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Change Password", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Navigate to change password", tint = Gray400)
                 }
             }
-        }
 
-        Spacer(Modifier.height(12.dp))
-
-        // Security
-        UltinizerCard {
-            Text("Security", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
 
-            // Biometric unlock
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Outlined.Fingerprint, null, tint = Magenta500)
-                Spacer(Modifier.width(12.dp))
-                Text("Biometric Unlock", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = biometricEnabled,
-                    onCheckedChange = { viewModel.setBiometricEnabled(it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Magenta500),
+            // Notifications
+            UltinizerCard(onClick = onNavigateToNotifications) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Notifications, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Notification Preferences", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Navigate to notification preferences", tint = Gray400)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Legal section
+            UltinizerCard {
+                Text(
+                    "Legal",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
                 )
+                Spacer(Modifier.height(12.dp))
+
+                // Privacy Policy
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://ultinizer.cloud/privacy"))
+                            )
+                        },
+                ) {
+                    Icon(Icons.Outlined.Policy, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Privacy Policy", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.OpenInNew, contentDescription = "Opens in browser", tint = Gray400, modifier = Modifier.size(18.dp))
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(8.dp))
+
+                // Terms of Service
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://ultinizer.cloud/terms"))
+                            )
+                        },
+                ) {
+                    Icon(Icons.Outlined.Description, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Terms of Service", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.OpenInNew, contentDescription = "Opens in browser", tint = Gray400, modifier = Modifier.size(18.dp))
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(8.dp))
+
+                // Support
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://ultinizer.cloud/support"))
+                            )
+                        },
+                ) {
+                    Icon(Icons.Outlined.HelpOutline, contentDescription = null, tint = Magenta500)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Support", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.OpenInNew, contentDescription = "Opens in browser", tint = Gray400, modifier = Modifier.size(18.dp))
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Change password
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onNavigateToChangePassword),
-            ) {
-                Icon(Icons.Outlined.Lock, null, tint = Magenta500)
-                Spacer(Modifier.width(12.dp))
-                Text("Change Password", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.ChevronRight, null, tint = Gray400)
-            }
+            // Delete Account
+            UltinizerButton(
+                text = "Delete Account",
+                onClick = { showDeleteConfirmDialog = true },
+                variant = ButtonVariant.OUTLINE,
+                loading = state.isDeletingAccount,
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // Logout
+            UltinizerButton(
+                text = "Sign Out",
+                onClick = { showLogoutDialog = true },
+                variant = ButtonVariant.DANGER,
+            )
+
+            Spacer(Modifier.height(40.dp))
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Notifications
-        UltinizerCard(onClick = onNavigateToNotifications) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Notifications, null, tint = Magenta500)
-                Spacer(Modifier.width(12.dp))
-                Text("Notification Preferences", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.ChevronRight, null, tint = Gray400)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Logout
-        UltinizerButton(
-            text = "Sign Out",
-            onClick = { showLogoutDialog = true },
-            variant = ButtonVariant.DANGER,
-        )
-
-        Spacer(Modifier.height(40.dp))
     }
 }

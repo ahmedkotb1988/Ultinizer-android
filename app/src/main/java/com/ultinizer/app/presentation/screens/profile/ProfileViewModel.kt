@@ -7,6 +7,7 @@ import com.ultinizer.app.data.remote.api.HouseholdApi
 import com.ultinizer.app.data.storage.PreferencesStorage
 import com.ultinizer.app.domain.model.Household
 import com.ultinizer.app.domain.model.User
+import com.ultinizer.app.domain.usecase.auth.DeleteAccountUseCase
 import com.ultinizer.app.domain.usecase.auth.GetMeUseCase
 import com.ultinizer.app.domain.usecase.auth.LogoutUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,16 +25,19 @@ data class ProfileUiState(
     val user: User? = null,
     val household: Household? = null,
     val isLoading: Boolean = false,
+    val isDeletingAccount: Boolean = false,
 )
 
 sealed interface ProfileEvent {
     data object NavigateToLogin : ProfileEvent
+    data class ShowSnackbar(val message: String) : ProfileEvent
 }
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val getMeUseCase: GetMeUseCase,
     private val logoutUseCase: LogoutUseCase,
+    private val deleteAccountUseCase: DeleteAccountUseCase,
     private val householdApi: HouseholdApi,
     private val preferencesStorage: PreferencesStorage,
 ) : ViewModel() {
@@ -100,6 +104,24 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             logoutUseCase()
             _events.emit(ProfileEvent.NavigateToLogin)
+        }
+    }
+
+    fun deleteAccount(password: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isDeletingAccount = true)
+            deleteAccountUseCase(password)
+                .onSuccess {
+                    _events.emit(ProfileEvent.NavigateToLogin)
+                }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(isDeletingAccount = false)
+                    _events.emit(
+                        ProfileEvent.ShowSnackbar(
+                            error.message ?: "Failed to delete account"
+                        )
+                    )
+                }
         }
     }
 }

@@ -42,4 +42,7 @@ interface AuthApi {
 
     @POST("api/auth/change-password")
     suspend fun changePassword(@Body request: ChangePasswordRequestDto): ApiResponseDto<MessageResponseDto>
+
+    @HTTP(method = "DELETE", path = "api/auth/me", hasBody = true)
+    suspend fun deleteAccount(@Body request: DeleteAccountRequestDto): ApiResponseDto<MessageResponseDto>
 }

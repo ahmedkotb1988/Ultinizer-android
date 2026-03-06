@@ -213,6 +213,21 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteAccount(password: String): Result<Unit> {
+        return try {
+            val response = authApi.deleteAccount(DeleteAccountRequestDto(password))
+            if (response.success) {
+                tokenStorage.clearTokens()
+                preferencesStorage.clear()
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(response.error?.message ?: "Failed to delete account"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override fun isLoggedIn(): Boolean = tokenStorage.hasTokens()
 
     override fun clearSession() {

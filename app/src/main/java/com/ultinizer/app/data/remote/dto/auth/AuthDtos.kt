@@ -98,3 +98,8 @@ data class UpdateProfileRequestDto(
 data class AvatarResponseDto(
     val avatarUrl: String,
 )
+
+@Serializable
+data class DeleteAccountRequestDto(
+    val password: String,
+)
