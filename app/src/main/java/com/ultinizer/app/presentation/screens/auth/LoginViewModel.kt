@@ -2,6 +2,8 @@ package com.ultinizer.app.presentation.screens.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ultinizer.app.data.storage.BiometricHelper
+import com.ultinizer.app.data.storage.PreferencesStorage
 import com.ultinizer.app.domain.model.AuthResult
 import com.ultinizer.app.domain.usecase.auth.LoginUseCase
 import com.ultinizer.app.domain.usecase.auth.GetMeUseCase
@@ -21,6 +23,8 @@ data class LoginUiState(
     val passwordError: String? = null,
     val error: String? = null,
     val isLoading: Boolean = false,
+    val showBiometricButton: Boolean = false,
+    val awaitingBiometric: Boolean = false,
 )
 
 sealed interface LoginEvent {
@@ -33,6 +37,8 @@ class LoginViewModel @Inject constructor(
     private val loginUseCase: LoginUseCase,
     private val getMeUseCase: GetMeUseCase,
     private val authRepository: AuthRepository,
+    private val preferencesStorage: PreferencesStorage,
+    val biometricHelper: BiometricHelper,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LoginUiState())
@@ -74,14 +80,44 @@ class LoginViewModel @Inject constructor(
         if (!authRepository.isLoggedIn()) return
 
         viewModelScope.launch {
-            _state.value = _state.value.copy(isLoading = true)
-            getMeUseCase().onSuccess { result ->
-                _state.value = _state.value.copy(isLoading = false)
-                navigateAfterAuth(result)
-            }.onFailure {
-                _state.value = _state.value.copy(isLoading = false)
-                authRepository.clearSession()
+            val biometricEnabled = preferencesStorage.getBiometricEnabled()
+            val biometricAvailable = biometricHelper.isAvailable()
+
+            if (biometricEnabled && biometricAvailable) {
+                // Wait for biometric auth before proceeding
+                _state.value = _state.value.copy(
+                    awaitingBiometric = true,
+                    showBiometricButton = true,
+                )
+            } else {
+                // No biometric - auto-login with existing tokens
+                proceedWithSession()
             }
+        }
+    }
+
+    fun onBiometricSuccess() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(awaitingBiometric = false)
+            proceedWithSession()
+        }
+    }
+
+    fun onBiometricFailed() {
+        _state.value = _state.value.copy(
+            awaitingBiometric = false,
+            showBiometricButton = true,
+        )
+    }
+
+    private suspend fun proceedWithSession() {
+        _state.value = _state.value.copy(isLoading = true)
+        getMeUseCase().onSuccess { result ->
+            _state.value = _state.value.copy(isLoading = false)
+            navigateAfterAuth(result)
+        }.onFailure {
+            _state.value = _state.value.copy(isLoading = false)
+            authRepository.clearSession()
         }
     }
 

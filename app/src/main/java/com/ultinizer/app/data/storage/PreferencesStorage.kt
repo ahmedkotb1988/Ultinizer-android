@@ -47,6 +47,10 @@ class PreferencesStorage @Inject constructor(
         }
     }
 
+    suspend fun getBiometricEnabled(): Boolean {
+        return dataStore.data.first()[KEY_BIOMETRIC_ENABLED] ?: false
+    }
+
     suspend fun getCachedUser(): UserDto? {
         val jsonStr = dataStore.data.first()[KEY_CACHED_USER] ?: return null
         return try {

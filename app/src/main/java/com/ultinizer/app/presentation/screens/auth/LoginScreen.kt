@@ -1,5 +1,6 @@
 package com.ultinizer.app.presentation.screens.auth
 
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -24,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ultinizer.app.presentation.components.*
@@ -40,9 +45,50 @@ fun LoginScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+
+    // Function to show biometric prompt
+    val showBiometricPrompt: () -> Unit = remember(context) {
+        {
+            val activity = context as? FragmentActivity
+            if (activity != null) {
+                val executor = ContextCompat.getMainExecutor(context)
+                val biometricPrompt = BiometricPrompt(
+                    activity,
+                    executor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                            viewModel.onBiometricSuccess()
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                            viewModel.onBiometricFailed()
+                        }
+
+                        override fun onAuthenticationFailed() {
+                            // Called on each failed attempt, prompt stays open
+                        }
+                    },
+                )
+                biometricPrompt.authenticate(
+                    viewModel.biometricHelper.createPromptInfo(
+                        title = "Unlock Ultinizer",
+                        subtitle = "Verify your identity to continue",
+                    )
+                )
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.checkSession()
+    }
+
+    // Show biometric prompt when awaiting
+    LaunchedEffect(state.awaitingBiometric) {
+        if (state.awaitingBiometric) {
+            showBiometricPrompt()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -159,6 +205,27 @@ fun LoginScreen(
                 onClick = viewModel::login,
                 loading = state.isLoading,
             )
+
+            // Biometric unlock button
+            if (state.showBiometricButton) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { showBiometricPrompt() },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Magenta500,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Magenta500),
+                ) {
+                    Icon(
+                        Icons.Outlined.Fingerprint,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Unlock with Biometrics")
+                }
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 

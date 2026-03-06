@@ -1,7 +1,13 @@
 package com.ultinizer.app.presentation.screens.profile
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,11 +27,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ultinizer.app.presentation.components.*
 import com.ultinizer.app.presentation.theme.*
 import kotlinx.coroutines.flow.collectLatest
+import java.io.File
+import java.util.concurrent.Executor
 
 @Composable
 fun ProfileScreen(
@@ -41,9 +51,46 @@ fun ProfileScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showPasswordDialog by remember { mutableStateOf(false) }
+    var showPhotoPickerDialog by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+
+    // Photo picker launchers
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.uploadAvatar(it) }
+    }
+
+    var tempPhotoUri by remember { mutableStateOf<Uri?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success: Boolean ->
+        if (success) {
+            tempPhotoUri?.let { viewModel.uploadAvatar(it) }
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val imagesDir = File(context.cacheDir, "images")
+            imagesDir.mkdirs()
+            val tempFile = File(imagesDir, "camera_photo_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                tempFile,
+            )
+            tempPhotoUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            Toast.makeText(context, "Camera permission is required to take a photo", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collectLatest { event ->
@@ -52,6 +99,42 @@ fun ProfileScreen(
                 is ProfileEvent.ShowSnackbar -> snackbarHostState.showSnackbar(event.message)
             }
         }
+    }
+
+    // Photo picker dialog
+    if (showPhotoPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showPhotoPickerDialog = false },
+            title = { Text("Change Profile Photo") },
+            text = { Text("Choose a source for your new profile photo.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPhotoPickerDialog = false
+                        galleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                ) {
+                    Text("Choose from Gallery")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showPhotoPickerDialog = false }) {
+                        Text("Cancel")
+                    }
+                    TextButton(
+                        onClick = {
+                            showPhotoPickerDialog = false
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                    ) {
+                        Text("Take Photo")
+                    }
+                }
+            },
+        )
     }
 
     if (showLogoutDialog) {
@@ -182,12 +265,30 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box {
+                    Box(
+                        modifier = Modifier.clickable {
+                            showPhotoPickerDialog = true
+                        },
+                    ) {
                         AvatarImage(
                             uri = state.user?.avatarUrl,
                             name = state.user?.displayName ?: "",
                             size = AvatarSize.XL,
                         )
+                        if (state.isUploadingAvatar) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(28.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Magenta500,
+                                )
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
@@ -339,18 +440,53 @@ fun ProfileScreen(
                 Spacer(Modifier.height(12.dp))
 
                 // Biometric unlock
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = Magenta500)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Biometric Unlock", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = biometricEnabled,
-                        onCheckedChange = { viewModel.setBiometricEnabled(it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Magenta500),
-                    )
+                if (state.isBiometricAvailable) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = Magenta500)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Biometric Unlock", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = biometricEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    // Require biometric auth to enable
+                                    val activity = context as? FragmentActivity
+                                    if (activity != null) {
+                                        val executor: Executor = androidx.core.content.ContextCompat.getMainExecutor(context)
+                                        val biometricPrompt = BiometricPrompt(
+                                            activity,
+                                            executor,
+                                            object : BiometricPrompt.AuthenticationCallback() {
+                                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                                    viewModel.setBiometricEnabled(true)
+                                                }
+
+                                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                                    // Don't toggle - user cancelled or error
+                                                }
+
+                                                override fun onAuthenticationFailed() {
+                                                    // Don't toggle - authentication failed
+                                                }
+                                            },
+                                        )
+                                        biometricPrompt.authenticate(
+                                            viewModel.biometricHelper.createPromptInfo(
+                                                title = "Enable Biometric Unlock",
+                                                subtitle = "Verify your identity to enable biometric unlock",
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    viewModel.setBiometricEnabled(false)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Magenta500),
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(8.dp))
