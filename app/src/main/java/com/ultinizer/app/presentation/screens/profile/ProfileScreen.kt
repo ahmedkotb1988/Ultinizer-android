@@ -362,7 +362,28 @@ fun ProfileScreen(
                             "Invite code: ${household.inviteCode}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
                         )
+                        Spacer(Modifier.width(8.dp))
+                        val context = LocalContext.current
+                        IconButton(
+                            onClick = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    putExtra(Intent.EXTRA_TEXT, "Join my household on Ultinizer! Use invite code: ${household.inviteCode}")
+                                    type = "text/plain"
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share invite code"))
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Share,
+                                contentDescription = "Share invite code",
+                                tint = Magenta500,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     household.members.forEach { member ->
